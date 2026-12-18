@@ -1,0 +1,319 @@
+(() => {
+  const canvas = document.querySelector("#room");
+  const context = canvas.getContext("2d");
+  const addButton = document.querySelector("#add-ball");
+  const toggleButton = document.querySelector("#toggle-play");
+  const toggleLabel = document.querySelector("#toggle-label");
+  const resetButton = document.querySelector("#reset");
+  const gravitySlider = document.querySelector("#gravity");
+  const gravityValue = document.querySelector("#gravity-value");
+  const airResistanceToggle = document.querySelector("#air-resistance");
+  const airResistanceState = document.querySelector("#air-resistance-state");
+  const countLabel = document.querySelector("#ball-count");
+  const roomState = document.querySelector("#room-state");
+  const badge = document.querySelector(".canvas-badge");
+  const badgeState = document.querySelector("#badge-state");
+  const emptyHint = document.querySelector("#empty-hint");
+
+  const colors = [
+    { hex: "#ff5d73", polarity: 1 },
+    { hex: "#ffb84d", polarity: -1 },
+    { hex: "#8fe388", polarity: 1 },
+    { hex: "#53d6c9", polarity: -1 },
+    { hex: "#75a7ff", polarity: 1 },
+    { hex: "#c18cff", polarity: -1 },
+  ];
+  const balls = [];
+  const fixedStep = 1 / 120;
+  let width = 0;
+  let height = 0;
+  let pixelRatio = 1;
+  let gravity = Number(gravitySlider.value);
+  let airResistance = false;
+  let running = true;
+  let accumulator = 0;
+  let lastFrame = 0;
+  let nextId = 0;
+  let drag = null;
+
+  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+  const random = (min, max) => min + Math.random() * (max - min);
+
+  function resize() {
+    const bounds = canvas.getBoundingClientRect();
+    pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    width = bounds.width;
+    height = bounds.height;
+    canvas.width = Math.round(width * pixelRatio);
+    canvas.height = Math.round(height * pixelRatio);
+    context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    for (const ball of balls) {
+      ball.x = clamp(ball.x, ball.radius, Math.max(ball.radius, width - ball.radius));
+      ball.y = clamp(ball.y, ball.radius, Math.max(ball.radius, height - ball.radius));
+    }
+    draw();
+  }
+
+  function addBall(x = random(48, Math.max(49, width - 48)), y = random(35, Math.max(36, height * 0.45))) {
+    const radius = random(8, 12);
+    const color = colors[Math.floor(Math.random() * colors.length)];
+    balls.push({
+      id: nextId++,
+      x: clamp(x, radius, Math.max(radius, width - radius)),
+      y: clamp(y, radius, Math.max(radius, height - radius)),
+      vx: random(-100, 100),
+      vy: random(-25, 30),
+      radius,
+      mass: radius * radius,
+      color: color.hex,
+      polarity: color.polarity,
+      rotation: random(0, Math.PI * 2),
+    });
+    updateCount();
+    draw();
+  }
+
+  function updateCount() {
+    countLabel.textContent = String(balls.length).padStart(2, "0");
+    emptyHint.hidden = balls.length > 0;
+  }
+
+  function mixColors(a, b) {
+    const totalMass = a.mass + b.mass;
+    const channels = [1, 3, 5].map((start) => {
+      const channelA = Number.parseInt(a.color.slice(start, start + 2), 16);
+      const channelB = Number.parseInt(b.color.slice(start, start + 2), 16);
+      return Math.round((channelA * a.mass + channelB * b.mass) / totalMass)
+        .toString(16)
+        .padStart(2, "0");
+    });
+    return `#${channels.join("")}`;
+  }
+
+  function resolveWalls(ball) {
+    const bounce = 1;
+    if (ball.x - ball.radius < 0) {
+      ball.x = ball.radius;
+      ball.vx = Math.abs(ball.vx) * bounce;
+    } else if (ball.x + ball.radius > width) {
+      ball.x = width - ball.radius;
+      ball.vx = -Math.abs(ball.vx) * bounce;
+    }
+    if (ball.y - ball.radius < 0) {
+      ball.y = ball.radius;
+      ball.vy = Math.abs(ball.vy) * bounce;
+    } else if (ball.y + ball.radius > height) {
+      ball.y = height - ball.radius;
+      ball.vy = -Math.abs(ball.vy) * bounce;
+    }
+  }
+
+  function resolveBallCollision(a, b) {
+    let dx = b.x - a.x;
+    let dy = b.y - a.y;
+    let distance = Math.hypot(dx, dy);
+    const minimumDistance = a.radius + b.radius;
+    if (distance >= minimumDistance) return;
+    if (distance < 0.001) {
+      dx = 0.001;
+      dy = 0;
+      distance = 0.001;
+    }
+
+    const nx = dx / distance;
+    const ny = dy / distance;
+    const overlap = minimumDistance - distance;
+    const inverseA = 1 / a.mass;
+    const inverseB = 1 / b.mass;
+    const inverseTotal = inverseA + inverseB;
+    const correction = Math.max(overlap - 0.01, 0) * 0.82 / inverseTotal;
+    a.x -= nx * correction * inverseA;
+    a.y -= ny * correction * inverseA;
+    b.x += nx * correction * inverseB;
+    b.y += ny * correction * inverseB;
+
+    const relativeVelocity = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+    if (relativeVelocity >= 0) return;
+    a.color = mixColors(a, b);
+    b.color = a.color;
+    const impulse = -2 * relativeVelocity / inverseTotal;
+    a.vx -= impulse * inverseA * nx;
+    a.vy -= impulse * inverseA * ny;
+    b.vx += impulse * inverseB * nx;
+    b.vy += impulse * inverseB * ny;
+  }
+
+  function applyColorForces(dt) {
+    const interactionRange = 260;
+    for (let i = 0; i < balls.length; i++) {
+      for (let j = i + 1; j < balls.length; j++) {
+        const a = balls[i];
+        const b = balls[j];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const distanceSquared = dx * dx + dy * dy;
+        if (distanceSquared > interactionRange * interactionRange || distanceSquared < 1) continue;
+
+        const distance = Math.sqrt(distanceSquared);
+        const force = Math.min(6000, 12000000 / distanceSquared);
+        const impulse = (a.polarity === b.polarity ? 1 : -1) * force * dt;
+        const inverseA = 1 / a.mass;
+        const inverseB = 1 / b.mass;
+        const nx = dx / distance;
+        const ny = dy / distance;
+        a.vx -= nx * impulse * inverseA;
+        a.vy -= ny * impulse * inverseA;
+        b.vx += nx * impulse * inverseB;
+        b.vy += ny * impulse * inverseB;
+      }
+    }
+  }
+
+  function step(dt) {
+    applyColorForces(dt);
+    for (const ball of balls) {
+      if (drag?.ball === ball) continue;
+      ball.vy += gravity * dt;
+      if (airResistance) {
+        const drag = Math.exp(-0.65 * dt);
+        ball.vx *= drag;
+        ball.vy *= drag;
+      }
+      ball.x += ball.vx * dt;
+      ball.y += ball.vy * dt;
+      ball.rotation += ball.vx * dt / ball.radius;
+      resolveWalls(ball);
+    }
+    for (let i = 0; i < balls.length; i++) {
+      for (let j = i + 1; j < balls.length; j++) {
+        resolveBallCollision(balls[i], balls[j]);
+      }
+    }
+    for (const ball of balls) resolveWalls(ball);
+  }
+
+  function drawBall(ball) {
+    context.save();
+    context.translate(ball.x, ball.y);
+    context.rotate(ball.rotation);
+    context.shadowColor = `${ball.color}66`;
+    context.shadowBlur = 17;
+    const gradient = context.createRadialGradient(
+      -ball.radius * 0.34, -ball.radius * 0.4, ball.radius * 0.08,
+      0, 0, ball.radius * 1.1,
+    );
+    gradient.addColorStop(0, "#ffffff");
+    gradient.addColorStop(0.13, ball.color);
+    gradient.addColorStop(1, ball.color);
+    context.fillStyle = gradient;
+    context.beginPath();
+    context.arc(0, 0, ball.radius, 0, Math.PI * 2);
+    context.fill();
+    context.shadowBlur = 0;
+    context.strokeStyle = "rgba(255,255,255,.35)";
+    context.lineWidth = 1;
+    context.beginPath();
+    context.arc(0, 0, ball.radius - 1, 0, Math.PI * 2);
+    context.stroke();
+    context.restore();
+  }
+
+  function draw() {
+    context.clearRect(0, 0, width, height);
+    for (const ball of balls) drawBall(ball);
+  }
+
+  function frame(timestamp) {
+    if (!lastFrame) lastFrame = timestamp;
+    const elapsed = Math.min((timestamp - lastFrame) / 1000, 0.05);
+    lastFrame = timestamp;
+    if (running) {
+      accumulator += elapsed;
+      while (accumulator >= fixedStep) {
+        step(fixedStep);
+        accumulator -= fixedStep;
+      }
+    }
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  function pointerPosition(event) {
+    const bounds = canvas.getBoundingClientRect();
+    return { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+  }
+
+  canvas.addEventListener("pointerdown", (event) => {
+    const point = pointerPosition(event);
+    const ball = [...balls].reverse().find((item) => Math.hypot(item.x - point.x, item.y - point.y) <= item.radius + 5);
+    if (!ball) {
+      addBall(point.x, point.y);
+      return;
+    }
+    event.preventDefault();
+    canvas.setPointerCapture(event.pointerId);
+    canvas.classList.add("is-dragging");
+    drag = { ball, pointerId: event.pointerId, lastX: point.x, lastY: point.y, lastTime: performance.now(), vx: 0, vy: 0 };
+    ball.vx = 0;
+    ball.vy = 0;
+  });
+
+  canvas.addEventListener("pointermove", (event) => {
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const point = pointerPosition(event);
+    const now = performance.now();
+    const elapsed = Math.max((now - drag.lastTime) / 1000, 0.001);
+    drag.vx = (point.x - drag.lastX) / elapsed;
+    drag.vy = (point.y - drag.lastY) / elapsed;
+    drag.ball.x = clamp(point.x, drag.ball.radius, Math.max(drag.ball.radius, width - drag.ball.radius));
+    drag.ball.y = clamp(point.y, drag.ball.radius, Math.max(drag.ball.radius, height - drag.ball.radius));
+    drag.lastX = point.x;
+    drag.lastY = point.y;
+    drag.lastTime = now;
+  });
+
+  function releaseBall(event) {
+    if (!drag || (event && drag.pointerId !== event.pointerId)) return;
+    drag.ball.vx = clamp(drag.vx * 0.58, -1500, 1500);
+    drag.ball.vy = clamp(drag.vy * 0.58, -1500, 1500);
+    drag = null;
+    canvas.classList.remove("is-dragging");
+  }
+  canvas.addEventListener("pointerup", releaseBall);
+  canvas.addEventListener("pointercancel", releaseBall);
+  canvas.addEventListener("lostpointercapture", releaseBall);
+
+  addButton.addEventListener("click", () => addBall());
+  toggleButton.addEventListener("click", () => {
+    running = !running;
+    toggleButton.setAttribute("aria-pressed", String(!running));
+    toggleLabel.textContent = running ? "Pause" : "Resume";
+    roomState.textContent = running ? "IN MOTION" : "PAUSED";
+    badgeState.textContent = running ? "SIMULATION LIVE" : "SIMULATION PAUSED";
+    badge.classList.toggle("paused", !running);
+    toggleButton.querySelector(".play-icon").textContent = running ? "Ⅱ" : "▶";
+    if (running) lastFrame = 0;
+  });
+  resetButton.addEventListener("click", () => {
+    balls.length = 0;
+    drag = null;
+    updateCount();
+    draw();
+  });
+  gravitySlider.addEventListener("input", () => {
+    gravity = Number(gravitySlider.value);
+    gravityValue.textContent = String(gravity);
+    const progress = (gravity / Number(gravitySlider.max)) * 100;
+    gravitySlider.style.setProperty("--progress", `${progress}%`);
+  });
+  airResistanceToggle.addEventListener("change", () => {
+    airResistance = airResistanceToggle.checked;
+    airResistanceState.textContent = airResistance ? "ON" : "OFF";
+  });
+
+  window.addEventListener("resize", resize);
+  resize();
+  updateCount();
+  gravitySlider.dispatchEvent(new Event("input"));
+  requestAnimationFrame(frame);
+})();

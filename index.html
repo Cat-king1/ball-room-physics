@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101522" />
+    <link rel="icon" href="data:," />
+    <title>Bounce Lab — A little physics playground</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="app">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="Bounce Lab home">
+          <span class="brand-mark" aria-hidden="true"><span></span></span>
+          <span>bounce<span class="brand-light">lab</span></span>
+        </a>
+        <div class="top-note"><span class="live-dot"></span> A LITTLE PHYSICS PLAYGROUND</div>
+      </header>
+
+      <section class="intro" aria-labelledby="page-title">
+        <div>
+          <p class="eyebrow">YOUR OWN TINY UNIVERSE</p>
+          <h1 id="page-title">Let it <span>bounce.</span></h1>
+          <p class="lede">Drop in a few balls, give them a nudge, and see what happens.</p>
+        </div>
+        <div class="ball-counter" aria-live="polite">
+          <span class="counter-value" id="ball-count">0</span>
+          <span class="counter-label">BALLS IN PLAY</span>
+        </div>
+      </section>
+
+      <section class="playground" aria-label="Physics playground">
+        <div class="stage-heading">
+          <div class="room-label"><span class="room-icon" aria-hidden="true">⌂</span> THE ROOM <span class="room-divider">/</span> <span class="room-state" id="room-state">IN MOTION</span></div>
+          <div class="drag-hint"><span class="pointer-icon" aria-hidden="true">↖</span> Drag to throw · click room to add</div>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="room" aria-label="Bouncing balls. Drag a ball to move or throw it."></canvas>
+          <div class="canvas-badge"><span class="live-dot"></span><span id="badge-state">SIMULATION LIVE</span></div>
+          <div class="empty-hint" id="empty-hint" hidden>It's a little quiet in here.<br /><strong>Add a ball to get things moving.</strong></div>
+        </div>
+        <div class="controls">
+          <div class="button-group">
+            <button class="button button-primary" id="add-ball" type="button">
+              <span class="plus-icon" aria-hidden="true">+</span> Add a ball
+            </button>
+            <button class="button button-secondary" id="toggle-play" type="button" aria-pressed="false">
+              <span class="play-icon" aria-hidden="true">Ⅱ</span><span id="toggle-label">Pause</span>
+            </button>
+            <button class="button button-quiet" id="reset" type="button">
+              <span aria-hidden="true">↻</span> Reset
+            </button>
+          </div>
+          <div class="physics-settings">
+            <label class="gravity-control" for="gravity">
+              <span class="gravity-name"><span aria-hidden="true">↓</span> Gravity</span>
+              <input id="gravity" type="range" min="0" max="1800" value="900" step="50" />
+              <span class="gravity-value" id="gravity-value">900</span>
+            </label>
+            <label class="air-toggle">
+              <input id="air-resistance" type="checkbox" aria-label="Air resistance" />
+              <span class="air-switch" aria-hidden="true"><span></span></span>
+              <span class="air-toggle-copy">
+                <span class="air-name">Air resistance</span>
+                <span class="air-state" id="air-resistance-state">OFF</span>
+              </span>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <span><kbd>DRAG</kbd> move & throw</span>
+        <span class="footer-separator">·</span>
+        <span><kbd>ADD A BALL</kbd> make a little chaos</span>
+        <span class="footer-separator">·</span>
+        <span><kbd>COLOR FORCES</kbd> same repel · opposite attract</span>
+        <span class="footer-credit">Built for curious minds <span aria-hidden="true">✳</span></span>
+      </footer>
+    </main>
+    <script src="main.js?v=pages-20261218"></script>
+  </body>
+</html>
