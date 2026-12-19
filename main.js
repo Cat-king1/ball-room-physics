@@ -151,7 +151,7 @@
       for (let j = i + 1; j < balls.length; j++) {
         const a = balls[i];
         const b = balls[j];
-        if (a.merged || b.merged) continue;
+        if (a.merged !== b.merged) continue;
         if (!attractsByColor(a, b)) continue;
         const mergeRange = (a.radius + b.radius) * 1.6;
         if ((a.x - b.x) ** 2 + (a.y - b.y) ** 2 > mergeRange ** 2) continue;
