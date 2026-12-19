@@ -2,6 +2,8 @@
   const canvas = document.querySelector("#room");
   const context = canvas.getContext("2d");
   const addButton = document.querySelector("#add-ball");
+  const addSpikeButton = document.querySelector("#add-spike");
+  const addBalloonButton = document.querySelector("#add-balloon");
   const toggleButton = document.querySelector("#toggle-play");
   const toggleLabel = document.querySelector("#toggle-label");
   const resetButton = document.querySelector("#reset");
@@ -22,6 +24,7 @@
     { hex: "#ffffff", name: "white", polarity: 1 },
   ];
   const balls = [];
+  const spikes = [];
   const fixedStep = 1 / 120;
   const clumpMergeThreshold = 8;
   let width = 0;
@@ -50,6 +53,10 @@
       ball.x = clamp(ball.x, ball.radius, Math.max(ball.radius, width - ball.radius));
       ball.y = clamp(ball.y, ball.radius, Math.max(ball.radius, height - ball.radius));
     }
+    for (const spike of spikes) {
+      spike.x = clamp(spike.x, spike.radius, Math.max(spike.radius, width - spike.radius));
+      spike.y = clamp(spike.y, spike.radius, Math.max(spike.radius, height - spike.radius));
+    }
     draw();
   }
 
@@ -70,6 +77,46 @@
       color: color.hex,
       colorName: color.name,
       polarity: color.polarity,
+      rotation: random(0, Math.PI * 2),
+    });
+    updateCount();
+    draw();
+  }
+
+  function addSpikyBall() {
+    const radius = random(14, 18);
+    spikes.push({
+      x: random(radius, Math.max(radius, width - radius)),
+      y: random(radius, Math.max(radius, height - radius)),
+      radius,
+      rotation: random(0, Math.PI * 2),
+    });
+    draw();
+  }
+
+  function addBalloon() {
+    const radius = random(22, 28);
+    balls.push({
+      id: nextId++,
+      x: random(radius, Math.max(radius, width - radius)),
+      y: random(radius, Math.max(radius, height - radius)),
+      vx: random(-120, 120),
+      vy: random(-90, 50),
+      radius,
+      initialRadius: radius,
+      mass: radius * radius,
+      memberCount: 1,
+      merged: false,
+      tier: "regular",
+      color: "#f061c6",
+      colorName: "balloon",
+      polarity: 1,
+      balloon: true,
+      balloonAge: 0,
+      balloonDuration: 10,
+      nozzleAngle: random(0, Math.PI * 2),
+      spin: random(-3, 3),
+      thrust: random(80, 140),
       rotation: random(0, Math.PI * 2),
     });
     updateCount();
@@ -132,6 +179,20 @@
     b.vy += impulse * inverseB * ny;
   }
 
+  function popBallsTouchingSpikes() {
+    if (spikes.length === 0 || balls.length === 0) return;
+    const remaining = balls.filter((ball) => !spikes.some((spike) =>
+      (ball.x - spike.x) ** 2 + (ball.y - spike.y) ** 2 <= (ball.radius + spike.radius) ** 2
+    ));
+    if (remaining.length === balls.length) return;
+    if (drag && !remaining.includes(drag.ball)) {
+      drag = null;
+      canvas.classList.remove("is-dragging");
+    }
+    balls.splice(0, balls.length, ...remaining);
+    updateCount();
+  }
+
   function attractsByColor(a, b) {
     if (a.merged || b.merged) return true;
     return a.colorName === "blue" && (b.colorName === "red" || b.colorName === "white") ||
@@ -152,6 +213,7 @@
       for (let j = i + 1; j < balls.length; j++) {
         const a = balls[i];
         const b = balls[j];
+        if (a.balloon || b.balloon) continue;
         const tier = a.tier || "regular";
         if (tier === "extra" || tier !== (b.tier || "regular")) continue;
         if (!attractsByColor(a, b)) continue;
@@ -230,6 +292,7 @@
       for (let j = i + 1; j < balls.length; j++) {
         const a = balls[i];
         const b = balls[j];
+        if (a.balloon || b.balloon) continue;
         const dx = b.x - a.x;
         const dy = b.y - a.y;
         const distanceSquared = dx * dx + dy * dy;
@@ -262,6 +325,16 @@
     mergeAttractedClumps();
     applyColorForces(dt);
     for (const ball of balls) {
+      if (ball.balloon) {
+        ball.balloonAge += dt;
+        const deflation = clamp(ball.balloonAge / ball.balloonDuration, 0, 1);
+        ball.radius = ball.initialRadius * (1 - 0.78 * deflation);
+        ball.mass = ball.radius * ball.radius;
+        ball.rotation += ball.spin * dt;
+        const nozzleDirection = ball.nozzleAngle + Math.sin(ball.balloonAge * 4) * 0.8;
+        ball.vx += Math.cos(nozzleDirection) * ball.thrust * dt;
+        ball.vy += Math.sin(nozzleDirection) * ball.thrust * dt;
+      }
       if (drag?.ball === ball) continue;
       ball.vy += gravity * dt;
       if (airResistance) {
@@ -274,6 +347,16 @@
       ball.rotation += ball.vx * dt / ball.radius;
       resolveWalls(ball);
     }
+    const remaining = balls.filter((ball) => !ball.balloon || ball.balloonAge < ball.balloonDuration);
+    if (remaining.length !== balls.length) {
+      if (drag && !remaining.includes(drag.ball)) {
+        drag = null;
+        canvas.classList.remove("is-dragging");
+      }
+      balls.splice(0, balls.length, ...remaining);
+      updateCount();
+    }
+    popBallsTouchingSpikes();
     for (let i = 0; i < balls.length; i++) {
       for (let j = i + 1; j < balls.length; j++) {
         resolveBallCollision(balls[i], balls[j]);
@@ -283,6 +366,10 @@
   }
 
   function drawBall(ball) {
+    if (ball.balloon) {
+      drawBalloon(ball);
+      return;
+    }
     context.save();
     context.translate(ball.x, ball.y);
     context.rotate(ball.rotation);
@@ -340,9 +427,84 @@
     context.restore();
   }
 
+  function drawBalloon(ball) {
+    context.save();
+    context.translate(ball.x, ball.y);
+    context.rotate(ball.rotation);
+    context.shadowColor = "rgba(240, 97, 198, .58)";
+    context.shadowBlur = 17;
+    const gradient = context.createRadialGradient(
+      -ball.radius * 0.32, -ball.radius * 0.38, ball.radius * 0.06,
+      0, 0, ball.radius * 1.1,
+    );
+    gradient.addColorStop(0, "#ffe8fa");
+    gradient.addColorStop(0.18, "#ff9ae5");
+    gradient.addColorStop(1, "#d938a9");
+    context.fillStyle = gradient;
+    context.beginPath();
+    context.moveTo(0, ball.radius);
+    context.quadraticCurveTo(-ball.radius * 0.18, ball.radius * 0.68, -ball.radius * 0.62, ball.radius * 0.32);
+    context.bezierCurveTo(-ball.radius * 1.02, -ball.radius * 0.08, -ball.radius * 0.8, -ball.radius, 0, -ball.radius);
+    context.bezierCurveTo(ball.radius * 0.8, -ball.radius, ball.radius * 1.02, -ball.radius * 0.08, ball.radius * 0.62, ball.radius * 0.32);
+    context.quadraticCurveTo(ball.radius * 0.18, ball.radius * 0.68, 0, ball.radius);
+    context.fill();
+    context.shadowBlur = 0;
+    context.fillStyle = "rgba(255,255,255,.62)";
+    context.beginPath();
+    context.ellipse(-ball.radius * 0.36, -ball.radius * 0.28, ball.radius * 0.12, ball.radius * 0.3, -0.35, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#b92c8a";
+    context.beginPath();
+    context.moveTo(-ball.radius * 0.13, ball.radius * 0.83);
+    context.lineTo(ball.radius * 0.13, ball.radius * 0.83);
+    context.lineTo(0, ball.radius * 1.08);
+    context.closePath();
+    context.fill();
+    context.restore();
+  }
+
   function draw() {
     context.clearRect(0, 0, width, height);
     for (const ball of balls) drawBall(ball);
+    for (const spike of spikes) drawSpikyBall(spike);
+  }
+
+  function drawSpikyBall(spike) {
+    context.save();
+    context.translate(spike.x, spike.y);
+    context.rotate(spike.rotation);
+    context.shadowColor = "rgba(255, 174, 64, .75)";
+    context.shadowBlur = 14;
+    context.beginPath();
+    const points = 16;
+    for (let i = 0; i < points * 2; i++) {
+      const angle = (i * Math.PI) / points;
+      const radius = i % 2 === 0 ? spike.radius : spike.radius * 0.68;
+      const x = Math.cos(angle) * radius;
+      const y = Math.sin(angle) * radius;
+      if (i === 0) context.moveTo(x, y);
+      else context.lineTo(x, y);
+    }
+    context.closePath();
+    const gradient = context.createRadialGradient(-spike.radius * 0.2, -spike.radius * 0.25, 1, 0, 0, spike.radius);
+    gradient.addColorStop(0, "#fff3c2");
+    gradient.addColorStop(0.45, "#ffbd59");
+    gradient.addColorStop(1, "#e87932");
+    context.fillStyle = gradient;
+    context.fill();
+    context.shadowBlur = 0;
+    context.strokeStyle = "rgba(255, 239, 190, .8)";
+    context.lineWidth = 1;
+    context.stroke();
+    context.beginPath();
+    context.arc(0, 0, spike.radius * 0.42, 0, Math.PI * 2);
+    context.fillStyle = "#b94c32";
+    context.fill();
+    context.beginPath();
+    context.arc(-spike.radius * 0.12, -spike.radius * 0.14, spike.radius * 0.13, 0, Math.PI * 2);
+    context.fillStyle = "rgba(255, 243, 194, .8)";
+    context.fill();
+    context.restore();
   }
 
   function frame(timestamp) {
@@ -406,6 +568,8 @@
   canvas.addEventListener("lostpointercapture", releaseBall);
 
   addButton.addEventListener("click", () => addBall());
+  addSpikeButton.addEventListener("click", addSpikyBall);
+  addBalloonButton.addEventListener("click", addBalloon);
   toggleButton.addEventListener("click", () => {
     running = !running;
     toggleButton.setAttribute("aria-pressed", String(!running));
@@ -418,6 +582,7 @@
   });
   resetButton.addEventListener("click", () => {
     balls.length = 0;
+    spikes.length = 0;
     drag = null;
     updateCount();
     draw();

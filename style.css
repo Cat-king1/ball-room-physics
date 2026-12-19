@@ -230,7 +230,7 @@ kbd { color: #aab4bf; font-size: 8px; letter-spacing: .5px; }
   .drag-hint { font-size: 10px; }
   .canvas-wrap { height: min(62vh, 430px); min-height: 285px; }
   .controls { align-items: flex-start; flex-direction: column; gap: 13px; padding: 13px; }
-  .button-group { width: 100%; gap: 5px; }
+  .button-group { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
   .button { min-height: 36px; padding: 0 10px; font-size: 11px; }
   .physics-settings { width: 100%; align-items: stretch; flex-direction: column; gap: 13px; }
   .gravity-control { width: 100%; }
