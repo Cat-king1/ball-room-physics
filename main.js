@@ -7,6 +7,7 @@
   const resetButton = document.querySelector("#reset");
   const gravitySlider = document.querySelector("#gravity");
   const gravityValue = document.querySelector("#gravity-value");
+  const gravityDirection = document.querySelector("#gravity-direction");
   const airResistanceToggle = document.querySelector("#air-resistance");
   const airResistanceState = document.querySelector("#air-resistance-state");
   const countLabel = document.querySelector("#ball-count");
@@ -128,7 +129,7 @@
   }
 
   function applyColorForces(dt) {
-    const interactionRange = 260;
+    const interactionRange = 340;
     for (let i = 0; i < balls.length; i++) {
       for (let j = i + 1; j < balls.length; j++) {
         const a = balls[i];
@@ -139,8 +140,19 @@
         if (distanceSquared > interactionRange * interactionRange || distanceSquared < 1) continue;
 
         const distance = Math.sqrt(distanceSquared);
-        const force = Math.min(6000, 12000000 / distanceSquared);
-        const impulse = (a.polarity === b.polarity ? 1 : -1) * force * dt;
+        let forceStrength;
+        if (a.colorName === "red" && b.colorName === "blue") {
+          forceStrength = -60000;
+        } else if ((a.colorName === "red" && b.colorName === "white") ||
+                   (a.colorName === "white" && b.colorName === "red")) {
+          forceStrength = 48000;
+        } else if (a.colorName === b.colorName) {
+          forceStrength = 24000;
+        } else {
+          forceStrength = 18000;
+        }
+        const distanceScale = Math.min(1, 4000 / distanceSquared);
+        const impulse = forceStrength * distanceScale * dt;
         const inverseA = 1 / a.mass;
         const inverseB = 1 / b.mass;
         const nx = dx / distance;
@@ -287,7 +299,10 @@
   gravitySlider.addEventListener("input", () => {
     gravity = Number(gravitySlider.value);
     gravityValue.textContent = String(gravity);
-    const progress = (gravity / Number(gravitySlider.max)) * 100;
+    gravityDirection.textContent = gravity < 0 ? "↑" : "↓";
+    const min = Number(gravitySlider.min);
+    const max = Number(gravitySlider.max);
+    const progress = ((gravity - min) / (max - min)) * 100;
     gravitySlider.style.setProperty("--progress", `${progress}%`);
   });
   airResistanceToggle.addEventListener("change", () => {
