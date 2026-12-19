@@ -16,12 +16,9 @@
   const emptyHint = document.querySelector("#empty-hint");
 
   const colors = [
-    { hex: "#ff5d73", polarity: 1 },
-    { hex: "#ffb84d", polarity: -1 },
-    { hex: "#8fe388", polarity: 1 },
-    { hex: "#53d6c9", polarity: -1 },
-    { hex: "#75a7ff", polarity: 1 },
-    { hex: "#c18cff", polarity: -1 },
+    { hex: "#ff3434", name: "red", polarity: 1 },
+    { hex: "#3485ff", name: "blue", polarity: -1 },
+    { hex: "#ffffff", name: "white", polarity: 1 },
   ];
   const balls = [];
   const fixedStep = 1 / 120;
@@ -66,6 +63,7 @@
       radius,
       mass: radius * radius,
       color: color.hex,
+      colorName: color.name,
       polarity: color.polarity,
       rotation: random(0, Math.PI * 2),
     });
@@ -76,18 +74,6 @@
   function updateCount() {
     countLabel.textContent = String(balls.length).padStart(2, "0");
     emptyHint.hidden = balls.length > 0;
-  }
-
-  function mixColors(a, b) {
-    const totalMass = a.mass + b.mass;
-    const channels = [1, 3, 5].map((start) => {
-      const channelA = Number.parseInt(a.color.slice(start, start + 2), 16);
-      const channelB = Number.parseInt(b.color.slice(start, start + 2), 16);
-      return Math.round((channelA * a.mass + channelB * b.mass) / totalMass)
-        .toString(16)
-        .padStart(2, "0");
-    });
-    return `#${channels.join("")}`;
   }
 
   function resolveWalls(ball) {
@@ -134,8 +120,6 @@
 
     const relativeVelocity = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
     if (relativeVelocity >= 0) return;
-    a.color = mixColors(a, b);
-    b.color = a.color;
     const impulse = -2 * relativeVelocity / inverseTotal;
     a.vx -= impulse * inverseA * nx;
     a.vy -= impulse * inverseA * ny;

@@ -1,6 +1,6 @@
 # Bounce Lab
 
-A no-dependency, browser-based ball physics playground. Drag a ball to move or throw it, add more balls, adjust gravity, toggle air resistance, and pause or reset the simulation. Each ball has a polarity: matching polarities repel and opposite polarities attract. Collisions blend their colors.
+A no-dependency, browser-based ball physics playground. Drag a ball to move or throw it, add more balls, adjust gravity, toggle air resistance, and pause or reset the simulation. Balls stay red, blue, or white when they collide: red and blue attract, red and white repel, and matching polarities repel.
 
 Open `index.html` in a browser, or serve this directory locally:
 
