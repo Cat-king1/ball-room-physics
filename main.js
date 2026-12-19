@@ -23,6 +23,7 @@
   ];
   const balls = [];
   const fixedStep = 1 / 120;
+  const clumpMergeThreshold = 8;
   let width = 0;
   let height = 0;
   let pixelRatio = 1;
@@ -63,6 +64,8 @@
       vy: random(-25, 30),
       radius,
       mass: radius * radius,
+      memberCount: 1,
+      merged: false,
       color: color.hex,
       colorName: color.name,
       polarity: color.polarity,
@@ -128,6 +131,93 @@
     b.vy += impulse * inverseB * ny;
   }
 
+  function attractsByColor(a, b) {
+    if (a.merged || b.merged) return true;
+    return a.colorName === "blue" && (b.colorName === "red" || b.colorName === "white") ||
+      b.colorName === "blue" && (a.colorName === "red" || a.colorName === "white");
+  }
+
+  function mergeAttractedClumps() {
+    const parents = balls.map((_, index) => index);
+    const find = (index) => {
+      while (parents[index] !== index) {
+        parents[index] = parents[parents[index]];
+        index = parents[index];
+      }
+      return index;
+    };
+
+    for (let i = 0; i < balls.length; i++) {
+      for (let j = i + 1; j < balls.length; j++) {
+        const a = balls[i];
+        const b = balls[j];
+        if (!attractsByColor(a, b)) continue;
+        const mergeRange = (a.radius + b.radius) * 1.6;
+        if ((a.x - b.x) ** 2 + (a.y - b.y) ** 2 > mergeRange ** 2) continue;
+        const rootA = find(i);
+        const rootB = find(j);
+        if (rootA !== rootB) parents[rootB] = rootA;
+      }
+    }
+
+    const groups = new Map();
+    balls.forEach((ball, index) => {
+      const root = find(index);
+      if (!groups.has(root)) groups.set(root, []);
+      groups.get(root).push(ball);
+    });
+
+    const mergedGroups = [...groups.values()].filter((group) =>
+      group.length > 1 &&
+      group.reduce((count, ball) => count + (ball.memberCount || 1), 0) >= clumpMergeThreshold
+    );
+    if (mergedGroups.length === 0) return;
+
+    const consumed = new Set(mergedGroups.flat());
+    const survivors = balls.filter((ball) => !consumed.has(ball));
+    for (const group of mergedGroups) {
+      let mass = 0;
+      let x = 0;
+      let y = 0;
+      let vx = 0;
+      let vy = 0;
+      let memberCount = 0;
+      let selectedColor = group[0];
+      const colorMass = new Map();
+
+      for (const ball of group) {
+        mass += ball.mass;
+        x += ball.x * ball.mass;
+        y += ball.y * ball.mass;
+        vx += ball.vx * ball.mass;
+        vy += ball.vy * ball.mass;
+        memberCount += ball.memberCount || 1;
+        colorMass.set(ball.colorName, (colorMass.get(ball.colorName) || 0) + ball.mass);
+      }
+
+      const dominantColor = [...colorMass].sort((a, b) => b[1] - a[1])[0][0];
+      selectedColor = group.find((ball) => ball.colorName === dominantColor);
+      survivors.push({
+        id: nextId++,
+        x: x / mass,
+        y: y / mass,
+        vx: vx / mass,
+        vy: vy / mass,
+        mass,
+        radius: Math.sqrt(mass),
+        memberCount,
+        merged: true,
+        color: selectedColor.color,
+        colorName: selectedColor.colorName,
+        polarity: selectedColor.polarity,
+        rotation: 0,
+      });
+    }
+
+    balls.splice(0, balls.length, ...survivors);
+    updateCount();
+  }
+
   function applyColorForces(dt) {
     const interactionRange = 340;
     for (let i = 0; i < balls.length; i++) {
@@ -141,15 +231,12 @@
 
         const distance = Math.sqrt(distanceSquared);
         let forceStrength;
-        if (a.colorName === "red" && b.colorName === "blue") {
+        if (a.merged || b.merged || attractsByColor(a, b)) {
           forceStrength = -60000;
-        } else if ((a.colorName === "red" && b.colorName === "white") ||
-                   (a.colorName === "white" && b.colorName === "red")) {
-          forceStrength = 48000;
         } else if (a.colorName === b.colorName) {
           forceStrength = 24000;
         } else {
-          forceStrength = 18000;
+          forceStrength = 48000;
         }
         const distanceScale = Math.min(1, 4000 / distanceSquared);
         const impulse = forceStrength * distanceScale * dt;
@@ -166,6 +253,7 @@
   }
 
   function step(dt) {
+    mergeAttractedClumps();
     applyColorForces(dt);
     for (const ball of balls) {
       if (drag?.ball === ball) continue;

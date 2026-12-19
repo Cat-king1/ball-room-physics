@@ -1,6 +1,6 @@
 # Bounce Lab
 
-A no-dependency, browser-based ball physics playground. Drag a ball to move or throw it, add more balls, adjust gravity, reverse gravity to make balls float upward, toggle air resistance, and pause or reset the simulation. Balls stay red, blue, or white when they collide: red and blue attract strongly, red and white repel, and matching colors repel.
+A no-dependency, browser-based ball physics playground. Drag a ball to move or throw it, add more balls, adjust gravity, reverse gravity to make balls float upward, toggle air resistance, and pause or reset the simulation. Balls stay red, blue, or white when they collide: red and blue attract, red and white repel, and matching colors repel. Groups of eight or more closely packed attracted balls merge into one large ball that attracts all other balls.
 
 Open `index.html` in a browser, or serve this directory locally:
 
