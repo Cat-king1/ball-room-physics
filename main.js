@@ -66,6 +66,7 @@
       mass: radius * radius,
       memberCount: 1,
       merged: false,
+      tier: "regular",
       color: color.hex,
       colorName: color.name,
       polarity: color.polarity,
@@ -151,7 +152,8 @@
       for (let j = i + 1; j < balls.length; j++) {
         const a = balls[i];
         const b = balls[j];
-        if (a.merged !== b.merged) continue;
+        const tier = a.tier || "regular";
+        if (tier === "extra" || tier !== (b.tier || "regular")) continue;
         if (!attractsByColor(a, b)) continue;
         const mergeRange = (a.radius + b.radius) * 1.6;
         if ((a.x - b.x) ** 2 + (a.y - b.y) ** 2 > mergeRange ** 2) continue;
@@ -170,7 +172,9 @@
 
     const mergedGroups = [...groups.values()].filter((group) =>
       group.length > 1 &&
-      group.reduce((count, ball) => count + (ball.memberCount || 1), 0) >= clumpMergeThreshold
+      (group[0].tier === "big"
+        ? group.length >= clumpMergeThreshold
+        : group.reduce((count, ball) => count + (ball.memberCount || 1), 0) >= clumpMergeThreshold)
     );
     if (mergedGroups.length === 0) return;
 
@@ -208,6 +212,7 @@
         radius: Math.sqrt(mass),
         memberCount,
         merged: true,
+        tier: group[0].tier === "big" ? "extra" : "big",
         color: selectedColor.color,
         colorName: selectedColor.colorName,
         polarity: selectedColor.polarity,
@@ -300,6 +305,38 @@
     context.beginPath();
     context.arc(0, 0, ball.radius - 1, 0, Math.PI * 2);
     context.stroke();
+    if (ball.tier === "big" || ball.tier === "extra") {
+      context.save();
+      context.beginPath();
+      context.arc(0, 0, ball.radius - 1, 0, Math.PI * 2);
+      context.clip();
+      const shade = ball.colorName === "white" ? "rgba(54, 62, 76, .28)" : "rgba(15, 20, 32, .3)";
+      const highlight = ball.colorName === "white" ? "rgba(255, 255, 255, .55)" : "rgba(255, 255, 255, .32)";
+      const craters = [
+        [-0.38, -0.28, 0.19],
+        [0.18, -0.43, 0.12],
+        [0.42, -0.08, 0.2],
+        [-0.12, 0.02, 0.25],
+        [-0.42, 0.35, 0.13],
+        [0.24, 0.37, 0.17],
+        [0.03, 0.61, 0.09],
+      ];
+      for (const [x, y, size] of craters) {
+        const craterX = x * ball.radius;
+        const craterY = y * ball.radius;
+        const craterRadius = size * ball.radius;
+        context.fillStyle = shade;
+        context.beginPath();
+        context.arc(craterX, craterY, craterRadius, 0, Math.PI * 2);
+        context.fill();
+        context.strokeStyle = highlight;
+        context.lineWidth = Math.max(0.7, ball.radius * 0.025);
+        context.beginPath();
+        context.arc(craterX - craterRadius * 0.08, craterY - craterRadius * 0.08, craterRadius * 0.76, Math.PI * 1.05, Math.PI * 1.85);
+        context.stroke();
+      }
+      context.restore();
+    }
     context.restore();
   }
 
